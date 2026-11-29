@@ -1,0 +1,32 @@
+name: muse-listen-test
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_url:
+        description: "presigned bundle GET URL"
+        required: true
+      result_put_url:
+        description: "presigned result PUT URL"
+        required: true
+jobs:
+  listen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: Fetch bundle
+        run: |
+          curl -sS -o bundle.tar.gz "${{ inputs.bundle_url }}"
+          mkdir -p work && tar -xzf bundle.tar.gz -C work
+          ls -la work work/audio work/scripts
+      - name: Install listener deps
+        run: pip install -q faster-whisper numpy
+      - name: Score one gold set
+        run: |
+          cd work
+          python3 listen.py --audio audio/L003_sv.m4a --script scripts/L003_sv_script.json --lang sv --idx 0,34,67 --key L003_sv | tee ../result_lines.jsonl
+          grep '"scores"' ../result_lines.jsonl > ../result.json
+          cat ../result.json
+      - name: Return result
+        run: curl -sS -T result.json "${{ inputs.result_put_url }}"
