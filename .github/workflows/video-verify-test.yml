@@ -25,6 +25,11 @@ jobs:
         run: |
           curl -sS -o bundle.tar.gz "$BUNDLE_URL"
           mkdir -p work && tar -xzf bundle.tar.gz -C work
-          cd work && python3 verify_ci.py manifest.json
-          curl -sS -T work/result.json "$RESULT_PUT_URL"
-          echo "verified ${{ inputs.key }}"
+          set +e
+          (cd work && python3 verify_ci.py manifest.json > verify_stdout.txt 2> verify_err.txt)
+          rc=$?
+          cp work/result.json result.json 2>/dev/null || echo "{\"workflow_rc\": $rc, \"note\": \"verify produced no result.json\"}" > result.json
+          echo "--- verify stderr tail ---"
+          tail -c 1200 work/verify_err.txt || true
+          curl -sS -T result.json "$RESULT_PUT_URL"
+          echo "verify rc=$rc, result uploaded"
